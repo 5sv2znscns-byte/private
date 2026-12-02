@@ -1,0 +1,8 @@
+{
+  "name": "reservas-consultorio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Reservas de citas para un consultorio: página pública para pacientes y agenda protegida para el dentista.",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=22.13" }
+}

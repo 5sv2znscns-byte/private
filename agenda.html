@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agenda: Dr. Mariano Amengual</title><link rel="stylesheet" href="estilo.css"></head>
+<body><div class="wrap wide">
+<p class="muted">Panel del consultorio</p><h1>Dr. Mariano Amengual</h1>
+<div class="card" id="login" style="max-width:420px"><label for="pw" style="margin-top:0">Contraseña</label><input id="pw" type="password" autocomplete="current-password">
+<button class="btn" id="go" type="button">Entrar</button><p class="err" id="lerr" hidden></p></div>
+<div id="main" hidden>
+<p class="muted">Próximos 7 días de trabajo (sin domingos)</p>
+<div class="kpis"><div class="kpi"><b id="k1">0</b><span>Citas</span></div><div class="kpi"><b id="k2">0</b><span>Confirmadas</span></div><div class="kpi"><b id="k3">0</b><span>Horas libres</span></div></div>
+<div class="days" id="days"></div><div class="list" id="list"></div>
+<p class="muted" id="nota" style="font-size:.85rem;margin-top:12px"></p>
+<p><button class="btn ghost" id="out" type="button" style="width:auto;padding:9px 16px">Salir</button></p>
+</div></div>
+<script>
+var $=function(i){return document.getElementById(i)},A=null,dia=0,pw=null,timer=null;
+try{pw=sessionStorage.getItem("pw")}catch(e){}
+function fecha(f,o){return new Date(f+"T12:00:00").toLocaleDateString("es",o)}
+function call(u,body){return fetch(u,{method:body?"POST":"GET",headers:{"x-admin":pw||"","Content-Type":"application/json"},body:body?JSON.stringify(body):undefined})
+.then(function(r){return r.json().then(function(j){if(r.status===401){salir(true);throw new Error(j.error)}if(!r.ok)throw new Error(j.error||"Error");return j})})}
+function salir(m){pw=null;try{sessionStorage.removeItem("pw")}catch(e){}clearInterval(timer);$("main").hidden=true;$("login").hidden=false;if(m){$("lerr").textContent="Contraseña incorrecta.";$("lerr").hidden=false}}
+function cargar(){return call("/api/admin/agenda").then(function(j){A=j.dias;$("login").hidden=true;$("main").hidden=false;render()}).catch(function(){})}
+function accion(u,b){call(u,b).then(cargar).catch(function(e){alert(e.message)})}
+function render(){
+if(dia>=A.length)dia=0;
+var c=0,cf=0,l=0;A.forEach(function(d){d.slots.forEach(function(s){if(s.tipo==="cita"){c++;if(s.cita.estado==="Confirmada")cf++}else if(s.tipo==="libre")l++})});
+$("k1").textContent=c;$("k2").textContent=cf;$("k3").textContent=l;
+$("days").innerHTML=A.map(function(d,i){return '<button type="button" data-i="'+i+'" aria-pressed="'+(i===dia)+'">'+fecha(d.fecha,{weekday:"short"}).replace(".","")+'<small>'+fecha(d.fecha,{day:"numeric"})+'</small></button>'}).join("");
+var box=$("list");box.textContent="";var d=A[dia];
+d.slots.forEach(function(s){
+var r=document.createElement("div");r.className="row";var t=document.createElement("div");t.className="t";t.textContent=s.hora;
+var w=document.createElement("div");w.className="who";var a=document.createElement("div");a.className="act";
+function btn(x,fn){var b=document.createElement("button");b.type="button";b.textContent=x;b.onclick=fn;a.appendChild(b)}
+if(s.tipo==="cita"){var c=s.cita;
+var n=document.createElement("span");n.textContent=c.nombre;w.appendChild(n);
+var ch=document.createElement("span");ch.className="chip "+(c.estado==="Confirmada"?"ok":"warn");ch.textContent=c.estado;w.appendChild(ch);
+var sm=document.createElement("small");sm.textContent=c.motivo+" · ";
+var wa=document.createElement("a");wa.textContent=c.telefono;wa.href="https://wa.me/"+c.telefono.replace(/\D/g,"");wa.target="_blank";wa.rel="noopener";sm.appendChild(wa);w.appendChild(sm);
+if(c.estado!=="Confirmada")btn("Confirmar",function(){accion("/api/admin/confirmar",{id:c.id})});
+btn("Cancelar cita",function(){if(confirm("¿Cancelar la cita de "+c.nombre+"?"))accion("/api/admin/cancelar",{id:c.id})});
+}else if(s.tipo==="bloqueada"){w.className="who free";w.textContent="Bloqueada";btn("Liberar",function(){accion("/api/admin/liberar",{fecha:d.fecha,hora:s.hora})})}
+else{w.className="who free";w.textContent="Libre";btn("Bloquear",function(){accion("/api/admin/bloquear",{fecha:d.fecha,hora:s.hora})})}
+r.appendChild(t);r.appendChild(w);r.appendChild(a);box.appendChild(r)});
+if(!box.children.length)box.textContent="No quedan horas hoy.";
+$("nota").textContent=c?"":"Todavía no hay citas. Cuando un paciente reserve, aparece aquí en unos segundos.";
+}
+$("days").onclick=function(e){var b=e.target.closest("button");if(b){dia=+b.dataset.i;render()}};
+$("go").onclick=function(){pw=$("pw").value;try{sessionStorage.setItem("pw",pw)}catch(e){}$("lerr").hidden=true;cargar().then(function(){if(!$("main").hidden){clearInterval(timer);timer=setInterval(cargar,10000)}})};
+$("pw").onkeydown=function(e){if(e.key==="Enter")$("go").click()};
+$("out").onclick=function(){salir(false)};
+if(pw){cargar().then(function(){if(!$("main").hidden)timer=setInterval(cargar,10000)})}
+</script></body></html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reservar cita: Consultorio Mariano Amengual</title><link rel="stylesheet" href="estilo.css"></head>
+<body><div class="wrap">
+<p class="muted">Consultorio Odontológico</p><h1>Mariano Amengual</h1><p class="muted">Reserva tu cita en menos de un minuto.</p>
+<div class="card mine" id="mine" hidden><h2>✓ Tu cita está reservada</h2><p id="minetxt" style="margin:0"></p>
+<button class="btn ghost" id="cancel" type="button">Cancelar cita</button></div>
+<div class="card">
+<label for="n" style="margin-top:0">Tu nombre</label><input id="n" placeholder="Nombre y apellido" autocomplete="name">
+<label for="t">Tu teléfono (WhatsApp)</label><input id="t" type="tel" placeholder="Con código de país" autocomplete="tel">
+<label for="m">Motivo de la cita</label>
+<select id="m"><option>Revisión general</option><option>Limpieza dental</option><option>Dolor o urgencia</option><option>Ortodoncia</option><option>Blanqueamiento</option><option>Otro motivo</option></select>
+<label>Día</label><div class="days" id="days"></div>
+<label>Hora</label><div class="slots" id="slots"></div>
+<button class="btn" id="book" type="button" disabled>Reservar cita</button>
+<p class="err" id="msg" hidden></p></div>
+<p class="muted" style="font-size:.85rem;margin-top:12px">Las horas ocupadas no aparecen. Atendemos de lunes a sábado; los domingos no se trabaja.</p>
+</div>
+<script>
+var $=function(i){return document.getElementById(i)},D=[],sel={dia:0,hora:null},KEY="cita-token";
+function tok(v){try{if(v===undefined)return localStorage.getItem(KEY);if(v)localStorage.setItem(KEY,v);else localStorage.removeItem(KEY)}catch(e){return null}}
+function fecha(f,o){return new Date(f+"T12:00:00").toLocaleDateString("es",o)}
+function msg(m){$("msg").textContent=m||"";$("msg").hidden=!m}
+function api(u,o){return fetch(u,o).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"Error");return j})})}
+function render(){
+if(sel.dia>=D.length)sel.dia=0;
+$("days").innerHTML=D.map(function(d,i){return '<button type="button" data-i="'+i+'" aria-pressed="'+(i===sel.dia)+'">'+fecha(d.fecha,{weekday:"short"}).replace(".","")+'<small>'+fecha(d.fecha,{day:"numeric"})+'</small></button>'}).join("");
+var h=D.length?D[sel.dia].horas:[];if(sel.hora&&h.indexOf(sel.hora)<0)sel.hora=null;
+$("slots").innerHTML=h.length?h.map(function(x){return '<button type="button" data-h="'+x+'" aria-pressed="'+(x===sel.hora)+'">'+x+'</button>'}).join(""):'<div class="empty">No quedan horas libres este día. Prueba con otro.</div>';
+$("book").disabled=!sel.hora;
+}
+function cargar(){return api("/api/disponibilidad").then(function(j){D=j.dias;render()}).catch(function(){msg("No se pudo cargar la agenda. Revisa tu conexión.")})}
+function mia(){var t=tok();if(!t){$("mine").hidden=true;return}
+api("/api/mi-cita?token="+t).then(function(j){var c=j.cita;$("mine").hidden=!c;if(!c){tok("");return}
+$("minetxt").textContent=c.nombre+", te esperamos el "+fecha(c.fecha,{weekday:"long",day:"numeric",month:"long"})+" a las "+c.hora+" por: "+c.motivo+". Estado: "+c.estado+".";}).catch(function(){})}
+$("days").onclick=function(e){var b=e.target.closest("button");if(b){sel.dia=+b.dataset.i;sel.hora=null;render()}};
+$("slots").onclick=function(e){var b=e.target.closest("button");if(b){sel.hora=b.dataset.h;render()}};
+$("book").onclick=function(){msg("");$("book").disabled=true;
+api("/api/reservar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({fecha:D[sel.dia].fecha,hora:sel.hora,nombre:$("n").value,telefono:$("t").value,motivo:$("m").value})})
+.then(function(c){tok(c.token);sel.hora=null;mia();window.scrollTo({top:0,behavior:"smooth"})}).catch(function(e){msg(e.message)}).then(cargar)};
+$("cancel").onclick=function(){var t=tok();if(!t)return;api("/api/cita/"+t,{method:"DELETE"}).then(function(){tok("");mia();cargar()}).catch(function(e){msg(e.message)})};
+cargar();mia();setInterval(cargar,20000);document.addEventListener("visibilitychange",function(){if(!document.hidden){cargar();mia()}});
+</script></body></html>
